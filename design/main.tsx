@@ -298,11 +298,11 @@ function Filters({ mode, team = 'Todas' }: { mode: 'tabela' | 'kanban'; team?: s
       </Button>
       <div className="ml-auto" />
       <div role="radiogroup" aria-label="Vista" className="seg">
-        <button type="button" role="radio" aria-checked={mode === 'kanban'}>
-          <Kanban size={14} aria-hidden /> Kanban
-        </button>
         <button type="button" role="radio" aria-checked={mode === 'tabela'}>
           <Table size={14} aria-hidden /> Tabela
+        </button>
+        <button type="button" role="radio" aria-checked={mode === 'kanban'}>
+          <Kanban size={14} aria-hidden /> Kanban
         </button>
       </div>
     </div>
@@ -553,7 +553,7 @@ function DetailHeader({ member, tab }: { member: boolean; tab: 'geral' | 'todos'
           [
             ['geral', 'Visão geral', null],
             ['todos', 'To-dos', '4'],
-            ['mural', 'Mural', '5'],
+            ['mural', 'Comentários', '5'],
           ] as const
         ).map(([k, label, n]) => (
           <a
@@ -604,7 +604,7 @@ function OverviewScreen({ member }: { member: boolean }) {
     <Page>
       <DetailHeader member={member} tab="geral" />
       {!member ? (
-        <p className="notice mt-5 text-[13.5px]">Não és membro deste projeto. Podes ver tudo e escrever no mural. Para editar, pede à Benedita Azevedo (PM) para te juntar à equipa.</p>
+        <p className="notice mt-5 text-[13.5px]">Não és membro deste projeto. Podes ver tudo e comentar. Para editar, pede à Benedita Azevedo (PM) para te juntar à equipa.</p>
       ) : null}
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)_340px] gap-6">
         <div className="flex flex-col gap-6">
@@ -779,7 +779,7 @@ function TodosScreen() {
   )
 }
 
-/* ---------- 5. Mural ---------- */
+/* ---------- 5. Comentários (com o histórico do estado) ---------- */
 
 type Entry =
   | { kind: 'comment'; who: string; when: string; text: string }
@@ -802,7 +802,7 @@ function MuralScreen({ member }: { member: boolean }) {
           <div className="flex gap-3">
             <Avatar name="Bruno Justa" className="size-8 text-[11px]" />
             <div className="min-w-0 flex-1">
-              <Textarea placeholder="Escrever no mural" className="min-h-20" />
+              <Textarea placeholder="Escrever um comentário" className="min-h-20" />
               <div className="mt-2 flex items-center justify-end gap-2">
                 <span className="mr-auto text-[12px] text-ink-subtle">Visível para toda a gente com acesso à app</span>
                 <Button variant="primary" size="sm">
@@ -912,7 +912,7 @@ function UpdateScreen() {
               </div>
               <input id="pct" type="range" min={0} max={100} step={5} value={pct} onChange={(e) => setPct(+e.target.value)} className="w-full" />
             </div>
-            <Field label="Status description" htmlFor="sd" hint="Vai para a coluna STATUS DESCRIPTION do Excel e fica no mural.">
+            <Field label="Status description" htmlFor="sd" hint="Vai para a coluna STATUS DESCRIPTION do Excel e fica no histórico dos comentários.">
               <Textarea id="sd" defaultValue={HERO.statusDesc} className="min-h-28" />
             </Field>
           </div>
@@ -1139,7 +1139,7 @@ const SCREEN_LABELS: Record<string, string> = {
   ficha: 'Ficha',
   'ficha-viewer': 'Ficha (não membro)',
   todos: 'To-dos',
-  mural: 'Mural',
+  mural: 'Comentários',
   estado: 'Atualizar estado',
   meus: 'Os meus to-dos',
   form: 'Novo projeto',
