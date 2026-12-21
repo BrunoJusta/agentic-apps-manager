@@ -1,13 +1,13 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
-import { Flag, FileXls, FolderSimple, Funnel, Kanban, MagnifyingGlass, Plus, Rows, SquaresFour, Table, UploadSimple, User, UserCircle, UsersThree } from '@phosphor-icons/react'
+import { Flag, FileXls, FolderSimple, Kanban, MagnifyingGlass, Plus, Rows, SquaresFour, Table, UploadSimple, User, UserCircle, UsersThree } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { useProjects } from '../context/ProjectsContext'
 import { useToast } from '../context/ToastContext'
 import { HEALTH, healthColor, healthRank, isMember, matchesProject, projectRights, TEAM_COLORS, TEAMS } from '../lib/projects'
-import { FilterChip } from '../components/FiltersBar'
+import { ClearFilters, FilterChip, ToggleChip } from '../components/FiltersBar'
 import { fmtDate } from '../lib/format'
 import type { Health, Project, Team } from '../lib/types'
 import { PageHeader } from '../components/Layout'
@@ -51,26 +51,6 @@ function useProjectFilters() {
 }
 
 const NO_PM = '__sem_pm__'
-
-/** Interruptor com o mesmo desenho dos FilterChip: pílula, ícone, acento quando ligado. */
-function ToggleChip({ icon, label, on, onToggle }: { icon: ReactNode; label: string; on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onToggle}
-      className={clsx(
-        'flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 font-display text-[13px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.97]',
-        on ? 'bg-accent-soft text-ink shadow-[inset_0_0_0_1px_var(--accent-line)]' : 'bg-surface-1 text-ink-muted shadow-ring hover:bg-surface-2 hover:text-ink',
-      )}
-    >
-      <span aria-hidden className={on ? 'text-accent-text' : 'text-ink-subtle'}>
-        {icon}
-      </span>
-      {label}
-    </button>
-  )
-}
 
 const byPipeline = (a: Project, b: Project) => healthRank(a.status) - healthRank(b.status) || (a.endDate || '9999').localeCompare(b.endDate || '9999') || a.name.localeCompare(b.name, 'pt')
 
@@ -195,12 +175,7 @@ export function ProjectsPage() {
             <FilterChip icon={<UserCircle size={14} />} label="PM" value={f.pm} allLabel="Todos" searchable options={[...pms.map((n) => ({ value: n, label: n })), { value: NO_PM, label: 'Por definir' }]} onChange={(v) => set({ pm: v })} />
             {macros.length ? <FilterChip icon={<FolderSimple size={14} />} label="Macro projeto" value={f.macro} allLabel="Todos" searchable options={macros.map((m) => ({ value: m, label: m }))} onChange={(v) => set({ macro: v })} /> : null}
             <ToggleChip icon={<User size={14} />} label="Só os meus" on={f.mine} onToggle={() => set({ meus: f.mine ? '' : '1' })} />
-            {filtering ? (
-              <button type="button" onClick={() => set(CLEAR)} className="flex h-[30px] shrink-0 items-center gap-1 rounded-full px-2.5 font-display text-[12.5px] font-medium whitespace-nowrap text-ink-subtle transition-colors hover:bg-sel hover:text-ink">
-                <Funnel size={13} aria-hidden />
-                Limpar ({activeCount})
-              </button>
-            ) : null}
+            {filtering ? <ClearFilters count={activeCount} onClear={() => set(CLEAR)} /> : null}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <p className="text-[13px] text-ink-subtle" aria-live="polite">

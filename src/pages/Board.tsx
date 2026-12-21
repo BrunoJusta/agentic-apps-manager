@@ -155,7 +155,7 @@ function DroppableColumn({ col, count, droppable, children, onAdd }: { col: Colu
 
 export function AppsPage() {
   const { apps, loading, error } = useApps()
-  const { canEdit, actor } = useAuth()
+  const { canEdit, actor, email } = useAuth()
   const { itemsById } = useVault()
   const { filters, set, active: filtering, clear } = useFilters()
   const toast = useToast()
@@ -216,8 +216,8 @@ export function AppsPage() {
 
   const visible = useMemo(() => {
     const withOverride = activeApps.map((a) => (override[a.id] && field ? { ...a, [field]: override[a.id] } : a))
-    return applyFilters(withOverride, filters).sort(sortForBoard)
-  }, [activeApps, override, field, filters])
+    return applyFilters(withOverride, filters, email).sort(sortForBoard)
+  }, [activeApps, override, field, filters, email])
 
   const columns: Column[] = useMemo(() => {
     if (group === 'maturity') return MATURITIES.map((m) => ({ key: m.key, label: m.label }))
@@ -273,8 +273,7 @@ export function AppsPage() {
       description={
         loading ? undefined : (
           <>
-            {activeApps.length} {activeApps.length === 1 ? 'app em curso' : 'apps em curso'}
-            {filtering ? `, ${visible.length} com os filtros atuais` : ''}.
+            {activeApps.length} {activeApps.length === 1 ? 'app em curso' : 'apps em curso'}.
             {finishedCount ? (
               <>
                 {' '}
@@ -305,6 +304,14 @@ export function AppsPage() {
       }
     >
       <FiltersBar
+        summary={
+          loading ? null : (
+            <>
+              <span className="font-mono text-ink">{visible.length}</span> {visible.length === 1 ? 'app' : 'apps'}
+              {filtering ? <span className="text-ink-tertiary">, de {activeApps.length} em curso</span> : null}
+            </>
+          )
+        }
         trailing={
           <div className="flex items-center gap-2">
             {filters.view === 'kanban' ? <GroupByChip /> : null}

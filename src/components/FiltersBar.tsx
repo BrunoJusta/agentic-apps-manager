@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { CaretDown, Check, Funnel, GithubLogo, Gauge, MagnifyingGlass, SquaresFour, Stack, Warning, X } from '@phosphor-icons/react'
+import { CaretDown, Check, Flag, Funnel, GithubLogo, Gauge, MagnifyingGlass, MapPin, SquaresFour, Stack, User, UserCircle, Warning, X } from '@phosphor-icons/react'
 import { useApps } from '../context/AppsContext'
 import { allTags } from '../lib/app-utils'
 import { Dot } from './ui'
-import { MATURITIES, PRIORITIES, REPO_ACCOUNTS } from '../lib/constants'
-import { useFilters, type GroupBy } from '../lib/filters'
+import { isFinished, MATURITIES, PRIORITIES, REPO_ACCOUNTS, STATUSES } from '../lib/constants'
+import { areaColor, STATUS_COLORS } from '../lib/colors'
+import { NO_OWNER, useFilters, type GroupBy } from '../lib/filters'
 
 interface Option {
   value: string
@@ -160,6 +161,36 @@ export function FilterChip({
   )
 }
 
+/** Interruptor com o desenho dos FilterChip: pílula, ícone, acento quando ligado. */
+export function ToggleChip({ icon, label, on, onToggle }: { icon: ReactNode; label: string; on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      className={clsx(
+        'flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 font-display text-[13px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.97]',
+        on ? 'bg-accent-soft text-ink shadow-[inset_0_0_0_1px_var(--accent-line)]' : 'bg-surface-1 text-ink-muted shadow-ring hover:bg-surface-2 hover:text-ink',
+      )}
+    >
+      <span aria-hidden className={on ? 'text-accent-text' : 'text-ink-subtle'}>
+        {icon}
+      </span>
+      {label}
+    </button>
+  )
+}
+
+/** Botão "Limpar (n)" no fim das barras de filtros. */
+export function ClearFilters({ count, onClear }: { count: number; onClear: () => void }) {
+  return (
+    <button type="button" onClick={onClear} className="flex h-[30px] shrink-0 items-center gap-1 rounded-full px-2.5 font-display text-[12.5px] font-medium whitespace-nowrap text-ink-subtle transition-colors hover:bg-sel hover:text-ink">
+      <Funnel size={13} aria-hidden />
+      Limpar ({count})
+    </button>
+  )
+}
+
 function MenuItem({ checked, onClick, children, color }: { checked: boolean; onClick: () => void; children: ReactNode; color?: string }) {
   return (
     <button
@@ -198,49 +229,58 @@ export function GroupByChip() {
   )
 }
 
-export function FiltersBar({ trailing }: { trailing?: ReactNode }) {
-  const { filters: f, set, active, clear } = useFilters()
+export function FiltersBar({ trailing, summary }: { trailing?: ReactNode; summary?: ReactNode }) {
+  const { filters: f, set, count, clear } = useFilters()
   const { apps } = useApps()
-  const tags = useMemo(() => [...new Set(apps.flatMap(allTags))].sort((a, b) => a.localeCompare(b, 'pt')), [apps])
-  const count = [f.maturity, f.priority, f.account, f.tag].filter(Boolean).length
+  // O board só mostra apps em curso, por isso as opções vêm só dessas.
+  const live = useMemo(() => apps.filter((a) => !isFinished(a.status)), [apps])
+  const sortPt = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'))
+  const tags = useMemo(() => sortPt(live.flatMap(allTags)), [live])
+  const owners = useMemo(() => sortPt(live.map((a) => a.owner.name.trim())), [live])
+  const areas = useMemo(() => sortPt(live.map((a) => a.area.trim())), [live])
 
   return (
-    <div className="flex flex-wrap items-center gap-2 2xl:flex-nowrap">
-      <div className="relative w-full sm:w-52 2xl:w-auto 2xl:max-w-60 2xl:min-w-32 2xl:flex-1">
-        <MagnifyingGlass size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-tertiary" aria-hidden />
-        <input
-          type="search"
-          value={f.q}
-          onChange={(e) => set({ q: e.target.value })}
-          placeholder="Filtrar apps…"
-          aria-label="Filtrar apps por nome, pessoa ou stack"
-          className="h-[34px] w-full rounded-full bg-surface-1 pr-3 pl-8 text-[13px] text-ink shadow-ring placeholder:text-ink-tertiary transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_var(--accent-tint)] focus:outline-none focus-visible:outline-none"
-          autoComplete="off"
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-56">
+          <MagnifyingGlass size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-tertiary" aria-hidden />
+          <input
+            type="search"
+            value={f.q}
+            onChange={(e) => set({ q: e.target.value })}
+            placeholder="Filtrar apps…"
+            aria-label="Filtrar apps por nome, pessoa ou stack"
+            className="h-[34px] w-full rounded-full bg-surface-1 pr-3 pl-8 text-[13px] text-ink shadow-ring placeholder:text-ink-tertiary transition-[box-shadow] duration-150 focus:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_var(--accent-tint)] focus:outline-none focus-visible:outline-none"
+            autoComplete="off"
+          />
+        </div>
+
+        <span aria-hidden className="mx-1 hidden h-5 w-px bg-hairline-strong sm:block" />
+
+        <FilterChip icon={<Flag size={14} />} label="Estado" value={f.status} allLabel="Todos" options={STATUSES.filter((s) => !isFinished(s.key)).map((s) => ({ value: s.key, label: s.label, color: STATUS_COLORS[s.key] }))} onChange={(v) => set({ status: v as never })} />
+        <FilterChip icon={<UserCircle size={14} />} label="Owner" value={f.owner} allLabel="Todos" searchable options={[...owners.map((n) => ({ value: n, label: n })), { value: NO_OWNER, label: 'Sem owner' }]} onChange={(v) => set({ owner: v })} />
+        {areas.length ? <FilterChip icon={<MapPin size={14} />} label="Área" value={f.area} allLabel="Todas" searchable options={areas.map((a) => ({ value: a, label: a, color: areaColor(a) }))} onChange={(v) => set({ area: v })} /> : null}
+        <FilterChip icon={<Gauge size={14} />} label="Maturidade" value={f.maturity} options={MATURITIES.map((m) => ({ value: m.key, label: m.label }))} onChange={(v) => set({ maturity: v as never })} />
+        <FilterChip icon={<Warning size={14} />} label="Prioridade" value={f.priority} options={PRIORITIES.map((m) => ({ value: m.key, label: m.label }))} onChange={(v) => set({ priority: v as never })} />
+        <FilterChip
+          icon={<GithubLogo size={14} />}
+          label="Repositório"
+          value={f.account}
+          allLabel="Todos"
+          options={[...REPO_ACCOUNTS.map((m) => ({ value: m.key as string, label: m.label })), { value: 'none', label: 'Sem conta definida' }]}
+          onChange={(v) => set({ account: v as never })}
         />
+        {tags.length ? <FilterChip icon={<Stack size={14} />} label="Stack" value={f.tag} allLabel="Toda a stack" options={tags.map((t) => ({ value: t, label: t }))} onChange={(v) => set({ tag: v })} searchable /> : null}
+        <ToggleChip icon={<User size={14} />} label="Só as minhas" on={f.mine} onToggle={() => set({ mine: !f.mine })} />
+        {count ? <ClearFilters count={count} onClear={clear} /> : null}
       </div>
 
-      <span aria-hidden className="mx-1 hidden h-5 w-px bg-hairline-strong sm:block" />
-
-      <FilterChip icon={<Gauge size={14} />} label="Maturidade" value={f.maturity} options={MATURITIES.map((m) => ({ value: m.key, label: m.label }))} onChange={(v) => set({ maturity: v as never })} />
-      <FilterChip icon={<Warning size={14} />} label="Prioridade" value={f.priority} options={PRIORITIES.map((m) => ({ value: m.key, label: m.label }))} onChange={(v) => set({ priority: v as never })} />
-      <FilterChip
-        icon={<GithubLogo size={14} />}
-        label="Repositório"
-        value={f.account}
-        allLabel="Todos"
-        options={[...REPO_ACCOUNTS.map((m) => ({ value: m.key as string, label: m.label })), { value: 'none', label: 'Sem conta definida' }]}
-        onChange={(v) => set({ account: v as never })}
-      />
-      {tags.length ? <FilterChip icon={<Stack size={14} />} label="Stack" value={f.tag} allLabel="Toda a stack" options={tags.map((t) => ({ value: t, label: t }))} onChange={(v) => set({ tag: v })} searchable /> : null}
-
-      {active ? (
-        <button type="button" onClick={clear} className="flex h-[30px] shrink-0 items-center gap-1 rounded-full px-2.5 font-display text-[12.5px] font-medium whitespace-nowrap text-ink-subtle transition-colors hover:bg-sel hover:text-ink">
-          <Funnel size={13} aria-hidden />
-          Limpar{count ? ` (${count})` : ''}
-        </button>
+      {summary || trailing ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {summary ? <div className="text-[13px] text-ink-subtle" aria-live="polite">{summary}</div> : null}
+          {trailing ? <div className="ml-auto shrink-0">{trailing}</div> : null}
+        </div>
       ) : null}
-
-      {trailing ? <div className="ml-auto shrink-0">{trailing}</div> : null}
     </div>
   )
 }
