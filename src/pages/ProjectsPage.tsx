@@ -1,20 +1,23 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
-import { FileXls, Kanban, MagnifyingGlass, Plus, Rows, Table, UploadSimple } from '@phosphor-icons/react'
+import { Flag, FileXls, FolderSimple, Funnel, Kanban, MagnifyingGlass, Plus, Rows, SquaresFour, Table, UploadSimple, User, UserCircle, UsersThree } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { useProjects } from '../context/ProjectsContext'
 import { useToast } from '../context/ToastContext'
-import { HEALTH, healthColor, healthRank, isMember, matchesProject, projectRights, TEAMS } from '../lib/projects'
+import { HEALTH, healthColor, healthRank, isMember, matchesProject, projectRights, TEAM_COLORS, TEAMS } from '../lib/projects'
+import { FilterChip } from '../components/FiltersBar'
 import { fmtDate } from '../lib/format'
 import type { Health, Project, Team } from '../lib/types'
 import { PageHeader } from '../components/Layout'
 import { HealthLabel, HealthStrip, Progress, ProjectCardBody, ProjectCardLink, TeamTag, UpdateStatusDialog } from '../components/projects'
 import { ImportProjectsDialog } from '../components/ImportProjectsDialog'
-import { Avatar, Button, buttonClass, Dot, EmptyState, Input, Segmented, Skeleton, TOGGLE_ON } from '../components/ui'
+import { Avatar, Button, buttonClass, Dot, EmptyState, Segmented, Skeleton } from '../components/ui'
 
 type View = 'tabela' | 'kanban'
+type FilterKey = 'q' | 'equipa' | 'estado' | 'pm' | 'macro' | 'agrupar' | 'meus' | 'vista'
+const CLEAR = { q: '', equipa: '', estado: '', pm: '', macro: '', meus: '' }
 
 /** Filtros no URL, como no board das apps: sobrevivem a refresh e dá para partilhar o link. */
 function useProjectFilters() {
@@ -23,12 +26,14 @@ function useProjectFilters() {
     q: params.get('q') ?? '',
     team: (params.get('equipa') ?? '') as Team | '',
     health: (params.get('estado') ?? '') as Health | '',
+    pm: params.get('pm') ?? '',
+    macro: params.get('macro') ?? '',
     group: params.get('agrupar') !== '0',
     mine: params.get('meus') === '1',
     view: (params.get('vista') === 'kanban' ? 'kanban' : 'tabela') as View,
   }
   const set = useCallback(
-    (patch: Partial<Record<'q' | 'equipa' | 'estado' | 'agrupar' | 'meus' | 'vista', string>>) =>
+    (patch: Partial<Record<FilterKey, string>>) =>
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev)
@@ -45,6 +50,28 @@ function useProjectFilters() {
   return { f, set }
 }
 
+const NO_PM = '__sem_pm__'
+
+/** Interruptor com o mesmo desenho dos FilterChip: pílula, ícone, acento quando ligado. */
+function ToggleChip({ icon, label, on, onToggle }: { icon: ReactNode; label: string; on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      className={clsx(
+        'flex h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 font-display text-[13px] font-medium transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.97]',
+        on ? 'bg-accent-soft text-ink shadow-[inset_0_0_0_1px_var(--accent-line)]' : 'bg-surface-1 text-ink-muted shadow-ring hover:bg-surface-2 hover:text-ink',
+      )}
+    >
+      <span aria-hidden className={on ? 'text-accent-text' : 'text-ink-subtle'}>
+        {icon}
+      </span>
+      {label}
+    </button>
+  )
+}
+
 const byPipeline = (a: Project, b: Project) => healthRank(a.status) - healthRank(b.status) || (a.endDate || '9999').localeCompare(b.endDate || '9999') || a.name.localeCompare(b.name, 'pt')
 
 export function ProjectsPage() {
@@ -55,15 +82,25 @@ export function ProjectsPage() {
   const [importOpen, setImportOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
 
-  // Base: equipa, pesquisa e "só os meus". O estado filtra por cima (a barra mostra as contagens da base).
+  // Base: pesquisa, equipa, PM, macro e "só os meus". O estado filtra por cima (a barra mostra as contagens da base).
   const base = useMemo(
-    () => projects.filter((p) => (!f.team || p.team === f.team) && matchesProject(p, f.q) && (!f.mine || isMember(p, email) || p.createdBy === email)),
-    [projects, f.team, f.q, f.mine, email],
+    () =>
+      projects.filter(
+        (p) =>
+          (!f.team || p.team === f.team) &&
+          (!f.pm || (f.pm === NO_PM ? !p.pm.name : p.pm.name === f.pm)) &&
+          (!f.macro || (p.macro || p.name) === f.macro) &&
+          matchesProject(p, f.q) &&
+          (!f.mine || isMember(p, email) || p.createdBy === email),
+      ),
+    [projects, f.team, f.pm, f.macro, f.q, f.mine, email],
   )
   const visible = useMemo(() => base.filter((p) => (f.health ? p.status === f.health : p.status !== 'Completed')).sort(byPipeline), [base, f.health])
   const hiddenCompleted = f.health ? 0 : base.filter((p) => p.status === 'Completed').length
-  const teamCount = (t: Team | '') => projects.filter((p) => (!t || p.team === t) && matchesProject(p, f.q) && (!f.mine || isMember(p, email))).length
-  const filtering = !!(f.q || f.team || f.health || f.mine)
+  const pms = useMemo(() => [...new Set(projects.map((p) => p.pm.name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt')), [projects])
+  const macros = useMemo(() => [...new Set(projects.map((p) => p.macro).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt')), [projects])
+  const activeCount = [f.q, f.team, f.health, f.pm, f.macro, f.mine ? '1' : ''].filter(Boolean).length
+  const filtering = activeCount > 0
 
   const [asOf] = useState(() => fmtDate(new Date()))
 
@@ -140,30 +177,38 @@ export function ProjectsPage() {
         <>
           <HealthStrip projects={base} active={f.health} onPick={(h) => set({ estado: h })} asOf={asOf} />
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-full sm:w-56">
               <MagnifyingGlass size={14} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-tertiary" />
-              <Input value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder="Filtrar projetos" aria-label="Filtrar projetos" className="h-[38px] pl-8" type="search" />
+              <input
+                type="search"
+                value={f.q}
+                onChange={(e) => set({ q: e.target.value })}
+                placeholder="Filtrar projetos…"
+                aria-label="Filtrar projetos por nome, código, pessoa ou descrição"
+                className="h-[34px] w-full rounded-full bg-surface-1 pr-3 pl-8 text-[13px] text-ink shadow-ring transition-[box-shadow] duration-150 placeholder:text-ink-tertiary focus:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_var(--accent-tint)] focus:outline-none focus-visible:outline-none"
+                autoComplete="off"
+              />
             </div>
-            <Segmented<Team | ''>
-              label="Equipa"
-              value={f.team}
-              onChange={(v) => set({ equipa: v })}
-              options={[{ value: '' as const, label: 'Todas', count: teamCount('') }, ...TEAMS.filter((t) => projects.some((p) => p.team === t)).map((t) => ({ value: t, label: t, count: teamCount(t) }))]}
-            />
-            {f.view === 'tabela' ? (
-              <Button variant="secondary" aria-pressed={f.group} onClick={() => set({ agrupar: f.group ? '0' : '' })} className={TOGGLE_ON}>
-                Agrupar por macro projeto
-              </Button>
-            ) : null}
-            <Button variant="secondary" aria-pressed={f.mine} onClick={() => set({ meus: f.mine ? '' : '1' })} className={TOGGLE_ON}>
-              Só os meus
-            </Button>
+            <span aria-hidden className="mx-1 hidden h-5 w-px bg-hairline-strong sm:block" />
+            <FilterChip icon={<Flag size={14} />} label="Estado" value={f.health} allLabel="Todos (sem Completed)" options={HEALTH.map((h) => ({ value: h.key, label: h.key, color: h.color }))} onChange={(v) => set({ estado: v })} />
+            <FilterChip icon={<UsersThree size={14} />} label="Equipa" value={f.team} options={TEAMS.filter((t) => projects.some((p) => p.team === t)).map((t) => ({ value: t, label: t, color: TEAM_COLORS[t] }))} onChange={(v) => set({ equipa: v })} />
+            <FilterChip icon={<UserCircle size={14} />} label="PM" value={f.pm} allLabel="Todos" searchable options={[...pms.map((n) => ({ value: n, label: n })), { value: NO_PM, label: 'Por definir' }]} onChange={(v) => set({ pm: v })} />
+            {macros.length ? <FilterChip icon={<FolderSimple size={14} />} label="Macro projeto" value={f.macro} allLabel="Todos" searchable options={macros.map((m) => ({ value: m, label: m }))} onChange={(v) => set({ macro: v })} /> : null}
+            <ToggleChip icon={<User size={14} />} label="Só os meus" on={f.mine} onToggle={() => set({ meus: f.mine ? '' : '1' })} />
             {filtering ? (
-              <Button variant="ghost" onClick={() => set({ q: '', equipa: '', estado: '', meus: '' })}>
-                Limpar filtros
-              </Button>
+              <button type="button" onClick={() => set(CLEAR)} className="flex h-[30px] shrink-0 items-center gap-1 rounded-full px-2.5 font-display text-[12.5px] font-medium whitespace-nowrap text-ink-subtle transition-colors hover:bg-sel hover:text-ink">
+                <Funnel size={13} aria-hidden />
+                Limpar ({activeCount})
+              </button>
             ) : null}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <p className="text-[13px] text-ink-subtle" aria-live="polite">
+              <span className="font-mono text-ink">{visible.length}</span> {visible.length === 1 ? 'projeto' : 'projetos'}
+              {hiddenCompleted ? <span className="text-ink-tertiary">, sem os {hiddenCompleted} Completed</span> : null}
+            </p>
             <div className="ml-auto" />
+            {f.view === 'tabela' ? <ToggleChip icon={<SquaresFour size={14} />} label="Agrupar por macro" on={f.group} onToggle={() => set({ agrupar: f.group ? '0' : '' })} /> : null}
             <Segmented<View>
               label="Vista"
               value={f.view}
@@ -179,7 +224,7 @@ export function ProjectsPage() {
 
           {!visible.length ? (
             <div className="mt-4">
-              <EmptyState icon={<Rows size={22} />} title="Nenhum projeto com estes filtros" action={<Button onClick={() => set({ q: '', equipa: '', estado: '', meus: '' })}>Limpar filtros</Button>} />
+              <EmptyState icon={<Rows size={22} />} title="Nenhum projeto com estes filtros" action={<Button onClick={() => set(CLEAR)}>Limpar filtros</Button>} />
             </div>
           ) : null}
           {hiddenCompleted && f.view === 'tabela' ? (
