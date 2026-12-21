@@ -13,6 +13,8 @@ const users = {
   'editor@sogrape.pt': { role: 'editor', active: true },
   'viewer@sogrape.pt': { role: 'viewer', active: true },
   'inativo@sogrape.pt': { role: 'editor', active: false },
+  'pm@sogrape.pt': { role: 'viewer', active: true },
+  'membro@sogrape.pt': { role: 'viewer', active: true },
 }
 
 const as = (email) => env.authenticatedContext(email.split('@')[0], { email }).firestore({ databaseId: DB })
@@ -34,8 +36,21 @@ beforeEach(async () => {
     await setDoc(doc(db, 'apps', 'a1'), { name: 'App 1' })
     await setDoc(doc(db, 'apps', 'a1', 'secrets', 's1'), { appId: 'a1', env: 'prod', name: 'KEY', type: 'api_key', note: '', rotateBy: '', iv: 'x', ct: 'y', version: 1 })
     await setDoc(doc(db, 'vault', 'meta'), { version: 1, check: { iv: 'a', ct: 'b' } })
+    await setDoc(doc(db, 'projects', 'p1'), proj())
+    await setDoc(doc(db, 'projects', 'p1', 'todos', 't1'), todo())
+    await setDoc(doc(db, 'projects', 'p1', 'comments', 'c1'), { kind: 'comment', text: 'Olá', by: 'viewer@sogrape.pt', byName: 'V', at: new Date() })
+    await setDoc(doc(db, 'projects', 'p1', 'comments', 'c2'), { kind: 'status', text: '', by: 'pm@sogrape.pt', byName: 'PM', at: new Date(), from: 'Not Started', to: 'On-Track' })
   })
 })
+
+// Projeto: pm@sogrape.pt é PM (editor); membro@sogrape.pt é só membro.
+const proj = (extra = {}) => ({
+  name: 'Projeto 1', code: 'NEW', team: 'D&D', status: 'Not Started', pct: 0,
+  pm: { name: 'PM', email: 'pm@sogrape.pt' },
+  memberEmails: ['pm@sogrape.pt', 'membro@sogrape.pt'], editorEmails: ['pm@sogrape.pt'],
+  appIds: [], createdBy: 'editor@sogrape.pt', ...extra,
+})
+const todo = (extra = {}) => ({ projectId: 'p1', text: 'Fazer', assignee: null, due: '', done: false, createdBy: 'membro@sogrape.pt', ...extra })
 
 const secret = (extra = {}) => ({ appId: 'a1', env: 'dev', name: 'NEW', type: 'other', note: '', rotateBy: '', iv: 'i', ct: 'c', version: 1, ...extra })
 
@@ -120,5 +135,52 @@ describe('auditoria', () => {
     await assertFails(getDoc(doc(ed, 'audit', 'e1')))
     await assertSucceeds(getDoc(doc(as('bruno.justa@sogrape.pt'), 'audit', 'e1')))
     await assertFails(deleteDoc(doc(as('bruno.justa@sogrape.pt'), 'audit', 'e1')))
+  })
+})
+
+describe('projetos', () => {
+  it('toda a gente ativa lê; só editors e admins criam', async () => {
+    await assertSucceeds(getDoc(doc(as('viewer@sogrape.pt'), 'projects', 'p1')))
+    await assertFails(getDoc(doc(as('inativo@sogrape.pt'), 'projects', 'p1')))
+    await assertFails(setDoc(doc(as('viewer@sogrape.pt'), 'projects', 'p2'), proj({ createdBy: 'viewer@sogrape.pt' })))
+    await assertSucceeds(setDoc(doc(as('editor@sogrape.pt'), 'projects', 'p2'), proj()))
+    await assertFails(setDoc(doc(as('editor@sogrape.pt'), 'projects', 'p3'), proj({ status: 'Verde' })))
+  })
+  it('editam o PM e os admins; um editor global que não é do projeto não edita', async () => {
+    await assertSucceeds(updateDoc(doc(as('pm@sogrape.pt'), 'projects', 'p1'), { pct: 50, status: 'On-Track' }))
+    await assertSucceeds(updateDoc(doc(as('bruno.justa@sogrape.pt'), 'projects', 'p1'), { name: 'Outro' }))
+    await assertFails(updateDoc(doc(as('editor@sogrape.pt'), 'projects', 'p1'), { name: 'X' }))
+    await assertFails(updateDoc(doc(as('membro@sogrape.pt'), 'projects', 'p1'), { name: 'X' }))
+    await assertFails(updateDoc(doc(as('pm@sogrape.pt'), 'projects', 'p1'), { pct: 120 }))
+  })
+  it('só admins apagam projetos', async () => {
+    await assertFails(deleteDoc(doc(as('pm@sogrape.pt'), 'projects', 'p1')))
+    await assertSucceeds(deleteDoc(doc(as('bruno.justa@sogrape.pt'), 'projects', 'p1')))
+  })
+  it('to-dos: os membros criam e fecham; quem não é membro só lê', async () => {
+    const m = as('membro@sogrape.pt')
+    await assertSucceeds(setDoc(doc(m, 'projects', 'p1', 'todos', 't2'), todo()))
+    await assertSucceeds(updateDoc(doc(m, 'projects', 'p1', 'todos', 't1'), { done: true }))
+    await assertFails(setDoc(doc(m, 'projects', 'p1', 'todos', 't3'), todo({ projectId: 'p9' })))
+    const v = as('viewer@sogrape.pt')
+    await assertSucceeds(getDocs(collectionGroup(v, 'todos')))
+    await assertFails(setDoc(doc(v, 'projects', 'p1', 'todos', 't4'), todo({ createdBy: 'viewer@sogrape.pt' })))
+    await assertFails(updateDoc(doc(v, 'projects', 'p1', 'todos', 't1'), { done: true }))
+    await assertFails(deleteDoc(doc(v, 'projects', 'p1', 'todos', 't1')))
+    await assertSucceeds(deleteDoc(doc(as('bruno.justa@sogrape.pt'), 'projects', 'p1', 'todos', 't1')))
+  })
+  it('comentários: qualquer um comenta em seu nome; entradas de estado só de quem edita', async () => {
+    const v = as('viewer@sogrape.pt')
+    await assertSucceeds(setDoc(doc(v, 'projects', 'p1', 'comments', 'c3'), { kind: 'comment', text: 'Boa', by: 'viewer@sogrape.pt', byName: 'V', at: serverTimestamp() }))
+    await assertFails(setDoc(doc(v, 'projects', 'p1', 'comments', 'c4'), { kind: 'comment', text: 'Boa', by: 'pm@sogrape.pt', byName: 'V', at: serverTimestamp() }))
+    await assertFails(setDoc(doc(v, 'projects', 'p1', 'comments', 'c5'), { kind: 'status', text: '', by: 'viewer@sogrape.pt', byName: 'V', at: serverTimestamp() }))
+    await assertSucceeds(setDoc(doc(as('pm@sogrape.pt'), 'projects', 'p1', 'comments', 'c6'), { kind: 'status', text: '', by: 'pm@sogrape.pt', byName: 'PM', at: serverTimestamp() }))
+    await assertFails(updateDoc(doc(v, 'projects', 'p1', 'comments', 'c1'), { text: 'Editado' }))
+  })
+  it('cada um apaga os seus comentários; admins apagam qualquer um; o histórico fica', async () => {
+    await assertFails(deleteDoc(doc(as('membro@sogrape.pt'), 'projects', 'p1', 'comments', 'c1')))
+    await assertSucceeds(deleteDoc(doc(as('viewer@sogrape.pt'), 'projects', 'p1', 'comments', 'c1')))
+    await assertFails(deleteDoc(doc(as('pm@sogrape.pt'), 'projects', 'p1', 'comments', 'c2')))
+    await assertSucceeds(deleteDoc(doc(as('bruno.justa@sogrape.pt'), 'projects', 'p1', 'comments', 'c2')))
   })
 })

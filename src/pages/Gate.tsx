@@ -47,7 +47,7 @@ export function LoginScreen() {
         <div className="mt-10 w-full rounded-modal bg-surface-1 px-6 py-8 shadow-panel sm:px-9 sm:py-11">
           <div className="flex items-center gap-2.5">
             <BrandMark />
-            <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-ink">Agentic Hub</span>
+            <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-ink">Sogrape Projects Hub</span>
           </div>
           <h1 className="mt-12 font-display text-[28px] leading-9 font-semibold tracking-[-0.03em] text-ink">Entrar</h1>
           <p className="mt-2 text-sm text-ink-subtle">Usa a tua conta Sogrape para continuar.</p>

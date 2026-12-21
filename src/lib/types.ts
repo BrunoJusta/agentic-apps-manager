@@ -240,3 +240,88 @@ export interface AuditEntry {
   target?: string
   detail?: string
 }
+
+/* ---------- Projetos ---------- */
+
+/** Os 7 estados da folha "Projects" do Excel, escritos como lá estão. */
+export type Health = 'Not Started' | 'On-Track' | 'Delayed' | 'At Risk' | 'On hold' | 'Hypercare' | 'Completed'
+export type Team = 'D&D' | 'IT' | 'IT | DD'
+export type Forum = 'Sim' | 'Não' | '?'
+
+/**
+ * Projeto (coleção projects). Mais leve do que uma app: segue as colunas B..V do Excel.
+ * Toda a gente lê; editam o PM, os membros marcados como editores e os Admins.
+ */
+export interface Project {
+  id: string
+  /** Id Projeto (código FD). "NEW" enquanto não tem código. Não é único. */
+  code: string
+  macro: string
+  name: string
+  team: Team
+  description: string
+  deliverables: string
+  /** Project Manager. Só o nome é obrigatório; com email passa a membro e editor. */
+  pm: Person
+  /** Membros (com email @sogrape.pt). Criam to-dos. */
+  members: Person[]
+  /** Emails dos membros (PM incluído), para as regras. */
+  memberEmails: string[]
+  /** Emails de quem edita a ficha e o estado (PM incluído). */
+  editorEmails: string[]
+  approver1: string
+  approver2: string
+  supporter: string
+  consulted: string
+  steering: string
+  forum: Forum
+  startDate: string
+  endDate: string
+  /** % de execução, 0 a 100. */
+  pct: number
+  status: Health
+  statusDesc: string
+  statusAt?: Timestamp | null
+  statusBy?: string
+  statusByName?: string
+  budget: string
+  impactEst: string
+  impactReal: string
+  /** Apps do Agentic Hub ligadas a este projeto (cada app pertence a um projeto, no máximo). */
+  appIds: string[]
+  createdAt?: Timestamp | null
+  createdBy?: string
+  updatedAt?: Timestamp | null
+  updatedBy?: string
+}
+
+export type ProjectInput = Omit<Project, 'id' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy' | 'statusAt' | 'statusBy' | 'statusByName'>
+
+export interface ProjectTodo {
+  id: string
+  projectId: string
+  text: string
+  assignee: Person | null
+  due: string
+  done: boolean
+  doneAt?: Timestamp | null
+  doneBy?: string
+  createdAt?: Timestamp | null
+  createdBy?: string
+  updatedAt?: Timestamp | null
+  updatedBy?: string
+}
+
+/** Entrada dos comentários: um comentário, ou uma mudança de estado registada automaticamente. */
+export interface ProjectComment {
+  id: string
+  kind: 'comment' | 'status'
+  text: string
+  by: string
+  byName: string
+  at?: Timestamp | null
+  from?: Health
+  to?: Health
+  pctFrom?: number
+  pctTo?: number
+}

@@ -12,6 +12,25 @@ const clsx = (...c: ClassValue[]) => twMerge(clsxBase(c))
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 type Size = 'sm' | 'md' | 'lg'
 
+/** Classes de um botão, para usar também em links (<Link className={buttonClass('primary')}>). */
+export function buttonClass(variant: Variant = 'secondary', size: Size = 'md', className?: string) {
+  return clsx(
+    'inline-flex shrink-0 cursor-pointer items-center justify-center gap-[7px] rounded-full font-display leading-none font-medium whitespace-nowrap transition-[background-color,box-shadow,color,transform] duration-150 active:scale-[0.97] disabled:cursor-default disabled:opacity-55',
+    size === 'sm' && 'h-[30px] px-3 text-[13px]',
+    size === 'md' && 'h-[34px] px-3.5 text-[13.5px]',
+    size === 'lg' && 'h-10 px-[18px] text-[13.5px]',
+    variant === 'primary' && 'bg-ink text-white hover:bg-ink-hover',
+    variant === 'secondary' && 'bg-surface-1 text-ink shadow-ring hover:bg-surface-2',
+    variant === 'ghost' && 'text-ink-subtle hover:bg-sel hover:text-ink',
+    variant === 'danger' && 'bg-danger text-white hover:brightness-95',
+    'aria-pressed:bg-warning-soft aria-pressed:text-warning aria-pressed:shadow-[0_0_0_1px_color-mix(in_srgb,var(--warn)_40%,transparent)]',
+    className,
+  )
+}
+
+/** Filtro ligado/desligado: quando ligado fica no tom de seleção (azul), não no de aviso. */
+export const TOGGLE_ON = 'aria-pressed:bg-accent-soft aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--accent-line)]'
+
 export function Button({
   variant = 'secondary',
   size = 'md',
@@ -27,18 +46,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={clsx(
-        'inline-flex shrink-0 cursor-pointer items-center justify-center gap-[7px] rounded-full font-display leading-none font-medium whitespace-nowrap transition-[background-color,box-shadow,color,transform] duration-150 active:scale-[0.97] disabled:cursor-default disabled:opacity-55',
-        size === 'sm' && 'h-[30px] px-3 text-[13px]',
-        size === 'md' && 'h-[34px] px-3.5 text-[13.5px]',
-        size === 'lg' && 'h-10 px-[18px] text-[13.5px]',
-        variant === 'primary' && 'bg-ink text-white hover:bg-ink-hover',
-        variant === 'secondary' && 'bg-surface-1 text-ink shadow-ring hover:bg-surface-2',
-        variant === 'ghost' && 'text-ink-subtle hover:bg-sel hover:text-ink',
-        variant === 'danger' && 'bg-danger text-white hover:brightness-95',
-        'aria-pressed:bg-warning-soft aria-pressed:text-warning aria-pressed:shadow-[0_0_0_1px_color-mix(in_srgb,var(--warn)_40%,transparent)]',
-        className,
-      )}
+      className={buttonClass(variant, size, className)}
       {...rest}
     >
       {loading ? <Spinner /> : null}

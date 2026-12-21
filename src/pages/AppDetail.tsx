@@ -25,12 +25,14 @@ import {
   Robot,
   Tag,
   Note,
+  Rows,
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useApps } from '../context/AppsContext'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useVault } from '../context/VaultContext'
+import { useProjects } from '../context/ProjectsContext'
 import { linkedItems } from '../lib/vault-utils'
 import { blurb, productionReadiness } from '../lib/app-utils'
 import { ENVS, isFinished, maturityLabel, PERSONAL_DATA, priorityLabel, repoAccountLabel, STATUSES, statusLabel } from '../lib/constants'
@@ -157,6 +159,7 @@ function EnvUrls({ app }: { app: AgenticApp }) {
 }
 
 function Overview({ app }: { app: AgenticApp }) {
+  const project = useProjects().projectOfApp(app.id)
   const stackGroups: [string, string[]][] = [
     ['Frontend', app.stack.frontend],
     ['Backend', app.stack.backend],
@@ -193,6 +196,15 @@ function Overview({ app }: { app: AgenticApp }) {
       </div>
       <Panel className="h-fit p-5">
         <dl className="divide-y divide-hairline">
+          <Fact icon={Rows} label="Projeto">
+            {project ? (
+              <Link to={`/projetos/${project.id}`} className="underline decoration-hairline-strong underline-offset-2 hover:text-accent-text">
+                {project.name}
+              </Link>
+            ) : (
+              ''
+            )}
+          </Fact>
           <Fact icon={Buildings} label="Área">{app.area}</Fact>
           <Fact icon={CalendarBlank} label="Início">{fmtDate(app.startDate)}</Fact>
           <Fact icon={RocketLaunch} label="Go-live">{fmtDate(app.goLiveDate)}</Fact>
@@ -319,7 +331,7 @@ export function AppDetailPage() {
         <Skeleton className="mt-6 h-48" />
       </div>
     )
-  if (!app) return <EmptyState title="Esta app não existe ou foi apagada." action={<Link to="/" className="text-sm text-accent-text underline underline-offset-2">Voltar ao board</Link>} />
+  if (!app) return <EmptyState title="Esta app não existe ou foi apagada." action={<Link to="/lifecycle" className="text-sm text-accent-text underline underline-offset-2">Voltar ao board</Link>} />
 
   const changeStatus = async (s: StatusKey) => {
     if (s === 'producao' && !productionReadiness(app).ready) {
@@ -344,7 +356,7 @@ export function AppDetailPage() {
           style={{ left: 'calc(-1 * max(var(--gutter), env(safe-area-inset-left)))', right: 'calc(-1 * max(var(--gutter), env(safe-area-inset-right)))' }}
         />
         <div className="relative">
-          <Link to={isFinished(app.status) ? '/production-portfolio' : '/'} className="inline-flex items-center gap-1 rounded-full font-display text-[13px] font-medium text-ink-subtle hover:text-ink">
+          <Link to={isFinished(app.status) ? '/production-portfolio' : '/lifecycle'} className="inline-flex items-center gap-1 rounded-full font-display text-[13px] font-medium text-ink-subtle hover:text-ink">
             <ArrowLeft size={14} aria-hidden />
             {isFinished(app.status) ? 'Production Portfolio' : 'Lifecycle Management'}
           </Link>
@@ -460,7 +472,7 @@ export function AppDetailPage() {
           try {
             await deleteApp(app, actor)
             toast('App apagada.')
-            navigate('/')
+            navigate('/lifecycle')
           } catch (e) {
             toast((e as Error).message, 'error')
             setDeleting(false)

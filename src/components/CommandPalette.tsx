@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { Cube, Key, MagnifyingGlass, TextAa } from '@phosphor-icons/react'
+import { Cube, Key, MagnifyingGlass, Rows, TextAa } from '@phosphor-icons/react'
 import { useApps } from '../context/AppsContext'
 import { useVault } from '../context/VaultContext'
+import { useProjects } from '../context/ProjectsContext'
+import { matchesProject } from '../lib/projects'
 import { usageIndex } from '../lib/vault-utils'
 import { blurb, matchesSearch } from '../lib/app-utils'
 import { statusLabel } from '../lib/constants'
@@ -12,7 +14,7 @@ import { AppIcon } from './AppCard'
 
 interface Item {
   id: string
-  kind: 'app' | 'secret' | 'variable'
+  kind: 'project' | 'app' | 'secret' | 'variable'
   title: string
   subtitle: string
   to: string
@@ -25,6 +27,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const { apps } = useApps()
+  const { projects } = useProjects()
   const { items: vaultItems } = useVault()
   const uses = useMemo(() => usageIndex(apps), [apps])
   const navigate = useNavigate()
@@ -43,10 +46,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const items = useMemo<Item[]>(() => {
     const s = q.trim().toLowerCase()
-    const out: Item[] = apps
+    const out: Item[] = projects
+      .filter((p) => matchesProject(p, s))
+      .slice(0, s ? 8 : 4)
+      .map((p) => ({ id: `p-${p.id}`, kind: 'project' as const, title: p.name, subtitle: `Projeto, ${p.status}, ${p.pct}%${p.macro && p.macro !== p.name ? `, ${p.macro}` : ''}`, to: `/projetos/${p.id}` }))
+    out.push(...apps
       .filter((a) => matchesSearch(a, s))
-      .slice(0, 8)
-      .map((a) => ({ id: `a-${a.id}`, kind: 'app', title: a.name, subtitle: `${statusLabel(a.status)}${a.description ? `, ${blurb(a)}` : ''}`, to: `/apps/${a.id}`, app: { name: a.name, icon: a.icon, area: a.area } }))
+      .slice(0, s ? 8 : 4)
+      .map((a) => ({ id: `a-${a.id}`, kind: 'app', title: a.name, subtitle: `${statusLabel(a.status)}${a.description ? `, ${blurb(a)}` : ''}`, to: `/apps/${a.id}`, app: { name: a.name, icon: a.icon, area: a.area } }) as Item))
     if (s) {
       for (const it of vaultItems) {
         if (out.length > 40) break
@@ -63,7 +70,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       }
     }
     return out
-  }, [q, apps, vaultItems, uses])
+  }, [q, apps, projects, vaultItems, uses])
 
   useEffect(() => setActive(0), [q])
 
@@ -73,7 +80,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     navigate(it.to)
   }
 
-  const icon = (k: Item['kind']) => (k === 'app' ? <Cube size={16} /> : k === 'secret' ? <Key size={16} /> : <TextAa size={16} />)
+  const icon = (k: Item['kind']) => (k === 'project' ? <Rows size={16} /> : k === 'app' ? <Cube size={16} /> : k === 'secret' ? <Key size={16} /> : <TextAa size={16} />)
 
   return (
     <dialog
@@ -109,8 +116,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   go(items[active])
                 }
               }}
-              placeholder="Procurar apps, secrets ou variáveis pelo nome…"
-              aria-label="Procurar apps, secrets ou variáveis"
+              placeholder="Procurar projetos, apps, secrets ou variáveis…"
+              aria-label="Procurar projetos, apps, secrets ou variáveis"
               aria-controls="palette-list"
               aria-activedescendant={items[active] ? `pal-${items[active].id}` : undefined}
               role="combobox"

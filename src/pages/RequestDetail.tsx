@@ -67,7 +67,7 @@ export function RequestDetailPage() {
         <EmptyState
           title="Este pedido não existe ou foi apagado."
           action={
-            <Link to={app ? back : '/'} className="text-sm text-accent-text underline underline-offset-2">
+            <Link to={app ? back : '/lifecycle'} className="text-sm text-accent-text underline underline-offset-2">
               {app ? `Voltar aos pedidos de ${app.name}` : 'Voltar ao board'}
             </Link>
           }
