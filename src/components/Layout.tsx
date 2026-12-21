@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
-import { Briefcase, Kanban, LockKey, LockKeyOpen, MagnifyingGlass, SignOut, Users } from '@phosphor-icons/react'
+import { Briefcase, Kanban, ListChecks, LockKey, LockKeyOpen, MagnifyingGlass, Rows, SignOut, Users } from '@phosphor-icons/react'
 import { useAuth } from '../context/AuthContext'
 import { useVault } from '../context/VaultContext'
+import { useProjects } from '../context/ProjectsContext'
 import { roleLabel } from '../lib/constants'
 import { Avatar, Kbd } from './ui'
 import { CommandPalette } from './CommandPalette'
@@ -16,6 +17,27 @@ export function BrandMark({ className }: { className?: string }) {
       <path d="M16 7l8 4.5L16 16l-8-4.5z" fill="var(--accent)" />
       <path d="M16 7l8 4.5v9L16 25l-8-4.5v-9z M8 11.5l8 4.5 8-4.5M16 16v9" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinejoin="round" />
     </svg>
+  )
+}
+
+/** As duas secções do produto. Projetos é a casa; o Agentic Hub fica como estava. */
+export type Section = 'projetos' | 'hub'
+const PROJECT_PATHS = ['/projetos', '/os-meus-todos']
+export const sectionOf = (path: string): Section => (PROJECT_PATHS.some((p) => path === p || path.startsWith(p + '/')) ? 'projetos' : 'hub')
+
+function SectionSwitch({ section }: { section: Section }) {
+  const opts: { key: Section; label: string; to: string }[] = [
+    { key: 'projetos', label: 'Projetos', to: '/projetos' },
+    { key: 'hub', label: 'Agentic Hub', to: '/lifecycle' },
+  ]
+  return (
+    <nav aria-label="Secção" className="seg shrink-0">
+      {opts.map((o) => (
+        <Link key={o.key} to={o.to} aria-current={section === o.key ? 'page' : undefined}>
+          {o.label}
+        </Link>
+      ))}
+    </nav>
   )
 }
 
@@ -82,6 +104,7 @@ function UserMenu() {
 export function Layout() {
   const { isAdmin, canEdit } = useAuth()
   const vault = useVault()
+  const { myOpenTodos } = useProjects()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const location = useLocation()
 
@@ -100,9 +123,22 @@ export function Layout() {
 
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-  const tabs = (
+  const section = sectionOf(location.pathname)
+
+  const tabs =
+    section === 'projetos' ? (
+      <>
+        <TopTab to="/projetos" end icon={<Rows size={15} />}>
+          Todos os projetos
+        </TopTab>
+        <TopTab to="/os-meus-todos" icon={<ListChecks size={15} />}>
+          Os meus to-dos
+          {myOpenTodos ? <span className="count ml-1">{myOpenTodos}</span> : null}
+        </TopTab>
+      </>
+    ) : (
     <>
-      <TopTab to="/" end icon={<Kanban size={15} />}>
+      <TopTab to="/lifecycle" icon={<Kanban size={15} />}>
         Lifecycle
       </TopTab>
       <TopTab to="/production-portfolio" icon={<Briefcase size={15} />}>
@@ -111,11 +147,6 @@ export function Layout() {
       {canEdit ? (
         <TopTab to="/credentials-vault" icon={<LockKey size={15} />}>
           Vault
-        </TopTab>
-      ) : null}
-      {isAdmin ? (
-        <TopTab to="/access-control" icon={<Users size={15} />}>
-          Access
         </TopTab>
       ) : null}
     </>
@@ -132,11 +163,12 @@ export function Layout() {
         style={{ background: 'color-mix(in srgb, var(--canvas) 88%, transparent)', paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="flex h-[60px] items-center gap-4" style={{ paddingLeft: 'max(var(--gutter), env(safe-area-inset-left))', paddingRight: 'max(var(--gutter), env(safe-area-inset-right))' }}>
-          <NavLink to="/" className="flex shrink-0 items-center gap-2.5 rounded-lg">
+          <NavLink to="/projetos" className="flex shrink-0 items-center gap-2.5 rounded-lg">
             <BrandMark />
-            <span className="font-display text-[15px] font-semibold tracking-[-0.02em] text-ink">Agentic Hub</span>
+            <span className="hidden font-display text-[15px] font-semibold tracking-[-0.02em] text-ink lg:inline">Sogrape Projects Hub</span>
           </NavLink>
-          <nav aria-label="Principal" className="ml-2 hidden h-full items-stretch md:flex">
+          <SectionSwitch section={section} />
+          <nav aria-label="Principal" className="hidden h-full items-stretch md:flex">
             {tabs}
           </nav>
           <div className="ml-auto flex items-center gap-2">
@@ -144,7 +176,7 @@ export function Layout() {
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="Procurar"
-              className="flex h-[34px] items-center gap-2 rounded-full bg-surface-1 px-3 text-[13px] text-ink-subtle shadow-ring transition-colors hover:bg-surface-2 hover:text-ink sm:w-56"
+              className="flex h-[34px] items-center gap-2 rounded-full bg-surface-1 px-3 text-[13px] text-ink-subtle shadow-ring transition-colors hover:bg-surface-2 hover:text-ink sm:w-44 xl:w-56"
             >
               <MagnifyingGlass size={14} aria-hidden />
               <span className="hidden flex-1 text-left font-sans sm:inline">Procurar…</span>
@@ -163,6 +195,21 @@ export function Layout() {
                 <LockKeyOpen size={14} aria-hidden />
                 <span className="hidden whitespace-nowrap sm:inline">Vault aberto</span>
               </button>
+            ) : null}
+            {isAdmin ? (
+              <NavLink
+                to="/access-control"
+                aria-label="Access Control"
+                title="Access Control"
+                className={({ isActive }) =>
+                  clsx(
+                    'flex size-[34px] items-center justify-center rounded-full shadow-ring transition-[background-color,color,transform] duration-150 active:scale-[0.97]',
+                    isActive ? 'bg-accent-soft text-ink' : 'bg-surface-1 text-ink-subtle hover:bg-surface-2 hover:text-ink',
+                  )
+                }
+              >
+                <Users size={16} aria-hidden />
+              </NavLink>
             ) : null}
             <UserMenu />
           </div>

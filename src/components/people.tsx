@@ -215,3 +215,32 @@ export function EmailPersonInput({ id, value, onChange, invalid, describedBy }: 
     </div>
   )
 }
+
+/**
+ * Todas as pessoas ativas de Access Control (qualquer papel), para escolher membros de um projeto.
+ * Só Editors e Admins leem a lista; para os outros `failed` fica a true e escreve-se o email à mão.
+ */
+export function useUsersDirectory() {
+  const [rows, setRows] = useState<UserProfile[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(
+    () =>
+      subscribeUsers(
+        (r) => {
+          setRows(r)
+          setFailed(false)
+        },
+        () => setFailed(true),
+      ),
+    [],
+  )
+  const people = useMemo<Person[]>(
+    () =>
+      (rows ?? [])
+        .filter((u) => u.active)
+        .map((u) => ({ name: u.displayName || nameFromEmail(u.email), email: u.email }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt')),
+    [rows],
+  )
+  return { people, loading: rows === null && !failed, failed }
+}

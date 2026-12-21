@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, OAuthProvider } from 'firebase/auth'
-import { getFirestore } from 'firebase/firestore'
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, OAuthProvider, signInWithCredential } from 'firebase/auth'
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
 
 const env = import.meta.env
 
@@ -20,6 +20,15 @@ export const firebaseApp = initializeApp(firebaseConfig)
 export const auth = getAuth(firebaseApp)
 // Base de dados com nome (não é a "(default)"), por isso o ID é passado explicitamente.
 export const db = getFirestore(firebaseApp, DATABASE_ID)
+
+// Só em desenvolvimento, com VITE_USE_EMULATORS=1: usa os emuladores locais do Firebase
+// (npm run emulators) e deixa entrar com qualquer email, para testar sem tocar em produção.
+if (env.DEV && env.VITE_USE_EMULATORS === '1') {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+  connectFirestoreEmulator(db, '127.0.0.1', 8080)
+  ;(window as unknown as { __emulatorSignIn: (email: string, name?: string) => Promise<unknown> }).__emulatorSignIn = (email, name) =>
+    signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name: name ?? email.split('@')[0] })))
+}
 
 export function microsoftProvider() {
   const p = new OAuthProvider('microsoft.com')

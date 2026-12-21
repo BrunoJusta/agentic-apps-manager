@@ -6,6 +6,7 @@ rules_version = '2';
 // Princípios:
 //  - Só contas @sogrape.pt que estejam na coleção users, ativas, entram.
 //  - Viewers leem apps; Editors e Admins escrevem; só Admins gerem utilizadores e o cofre.
+//  - Projetos: toda a gente lê; editam os editores de cada projeto (PM incluído) e os Admins.
 //  - Variáveis e secrets vivem em vaultItems, só com texto cifrado (iv + ct). As regras recusam qualquer campo "value".
 //  - Auditoria e histórico são só de acrescentar: ninguém edita nem apaga.
 
@@ -211,6 +212,81 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin(); // só ao apagar a app inteira
       }
+    }
+
+    // ---------- projetos ----------
+    // Toda a gente lê tudo. Cria quem é Editor ou Admin; editam a ficha e o estado o PM,
+    // os membros marcados como editores e os Admins; só Admins apagam.
+    // To-dos: os membros e os Admins. Comentários: qualquer utilizador ativo.
+    function projectPath(projectId) {
+      return /databases/$(database)/documents/projects/$(projectId);
+    }
+    function project(projectId) {
+      return get(projectPath(projectId)).data;
+    }
+    function isProjectEditor(projectId) {
+      return isAdmin() || (isReader() && myEmail() in project(projectId).editorEmails);
+    }
+    function isProjectMember(projectId) {
+      return isAdmin() || (isReader() && myEmail() in project(projectId).memberEmails);
+    }
+    function validProject() {
+      let d = request.resource.data;
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 300
+        && d.status in ['Not Started', 'On-Track', 'Delayed', 'At Risk', 'On hold', 'Hypercare', 'Completed']
+        && d.team in ['D&D', 'IT', 'IT | DD']
+        && d.pct is int && d.pct >= 0 && d.pct <= 100
+        && d.memberEmails is list && d.editorEmails is list
+        && d.appIds is list;
+    }
+
+    match /projects/{projectId} {
+      allow read: if isReader();
+      allow create: if isEditor() && validProject() && request.resource.data.createdBy == myEmail();
+      allow update: if (isAdmin() || (isReader() && myEmail() in resource.data.editorEmails))
+        && validProject()
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if isAdmin();
+
+      match /todos/{todoId} {
+        allow read: if isReader();
+        allow create: if isProjectMember(projectId)
+          && request.resource.data.projectId == projectId
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.done == false
+          && request.resource.data.createdBy == myEmail();
+        allow update: if isProjectMember(projectId)
+          && request.resource.data.projectId == projectId
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.done is bool
+          && request.resource.data.createdBy == resource.data.createdBy;
+        allow delete: if isProjectMember(projectId);
+      }
+
+      // Comentários e histórico do estado: só de acrescentar. Cada um apaga os seus comentários;
+      // os Admins apagam qualquer um. As entradas de estado só as cria quem edita o projeto.
+      match /comments/{commentId} {
+        allow read: if isReader();
+        allow create: if isReader()
+          && request.resource.data.by == myEmail()
+          && request.resource.data.at == request.time
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 5000
+          && ((request.resource.data.kind == 'comment' && request.resource.data.text.size() > 0)
+            || (request.resource.data.kind == 'status' && isProjectEditor(projectId)));
+        allow update: if false;
+        allow delete: if isAdmin()
+          || (isReader() && resource.data.by == myEmail() && resource.data.kind == 'comment');
+      }
+    }
+
+    // Leitura em collection group dos to-dos (contagens e "Os meus to-dos").
+    match /{path=**}/todos/{todoId} {
+      allow read: if isReader();
     }
 
     // Leitura em collection group dos pedidos (contagens no board e nas fichas).

@@ -315,7 +315,8 @@ a.card:hover,
   overflow-x: auto;
   scrollbar-width: none;
 }
-.seg button {
+.seg button,
+.seg a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -333,11 +334,17 @@ a.card:hover,
     background 0.15s,
     color 0.15s;
 }
-.seg button:hover {
+.seg button:hover,
+.seg a:hover {
   color: var(--ink);
 }
+.seg a {
+  font-family: var(--font-display);
+  text-decoration: none;
+}
 .seg button[aria-pressed="true"],
-.seg button[aria-checked="true"] {
+.seg button[aria-checked="true"],
+.seg a[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--accent-line);

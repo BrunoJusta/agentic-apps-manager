@@ -268,8 +268,8 @@ export function AppFormPage() {
     document.getElementById(`chip-${activeSection}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [activeSection])
 
-  if (!canEdit) return <EmptyState title="Só Editors e Admins podem editar fichas." action={<Link to="/" className="text-accent-text underline">Voltar ao board</Link>} />
-  if (!isNew && !loading && !existing) return <EmptyState title="Esta app não existe ou foi apagada." action={<Link to="/" className="text-accent-text underline">Voltar ao board</Link>} />
+  if (!canEdit) return <EmptyState title="Só Editors e Admins podem editar fichas." action={<Link to="/lifecycle" className="text-accent-text underline">Voltar ao board</Link>} />
+  if (!isNew && !loading && !existing) return <EmptyState title="Esta app não existe ou foi apagada." action={<Link to="/lifecycle" className="text-accent-text underline">Voltar ao board</Link>} />
   if (!form) {
     return (
       <div className="flex flex-col gap-3 py-10" role="status" aria-label="A carregar">
@@ -331,7 +331,7 @@ export function AppFormPage() {
     }
   }
 
-  const backTo = isNew ? '/' : `/apps/${id}`
+  const backTo = isNew ? '/lifecycle' : `/apps/${id}`
   const prodEnvError = errors.prod?.length ? `Para estar em Production falta: ${errors.prod.join(', ').toLowerCase()}.` : null
 
   return (
