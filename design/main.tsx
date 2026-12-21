@@ -3,7 +3,7 @@
   Não entram no build: servem só para aprovar o desenho antes do desenvolvimento.
   Usam os estilos e componentes reais da app e os dados da folha "Projects 2026".
 */
-import '../src/index.css'
+import './design.css'
 import { StrictMode, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import clsx from 'clsx'
@@ -1133,6 +1133,19 @@ const SCREENS: Record<string, () => ReactNode> = {
   hub: () => <HubScreen />,
 }
 
+const SCREEN_LABELS: Record<string, string> = {
+  tabela: 'Tabela',
+  kanban: 'Kanban',
+  ficha: 'Ficha',
+  'ficha-viewer': 'Ficha (não membro)',
+  todos: 'To-dos',
+  mural: 'Mural',
+  estado: 'Atualizar estado',
+  meus: 'Os meus to-dos',
+  form: 'Novo projeto',
+  hub: 'Agentic Hub',
+}
+
 function Mockups() {
   const [hash, setHash] = useState(() => location.hash.slice(1) || 'tabela')
   useEffect(() => {
@@ -1140,7 +1153,25 @@ function Mockups() {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
-  return <>{(SCREENS[hash] ?? SCREENS.tabela)()}</>
+  const current = SCREENS[hash] ? hash : 'tabela'
+  return (
+    <>
+      {SCREENS[current]()}
+      <nav aria-label="Ecrãs do mockup" className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 gap-1 rounded-full bg-ink p-1 shadow-panel">
+        {Object.keys(SCREENS).map((k) => (
+          <a
+            key={k}
+            href={`#${k}`}
+            onClick={() => window.scrollTo(0, 0)}
+            aria-current={k === current ? 'page' : undefined}
+            className={clsx('rounded-full px-3 py-1.5 font-display text-[12.5px] font-medium whitespace-nowrap', k === current ? 'bg-white text-ink' : 'text-white/75 hover:text-white')}
+          >
+            {SCREEN_LABELS[k]}
+          </a>
+        ))}
+      </nav>
+    </>
+  )
 }
 
 void ChatCircle
